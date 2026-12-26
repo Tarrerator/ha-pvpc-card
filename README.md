@@ -1,6 +1,8 @@
-# ha-pvpc-card
+# PVPC Card
 
 Tarjeta Lovelace para Home Assistant que muestra el precio horario de la electricidad (PVPC 2.0TD) en España.
+
+Parte del proyecto [ha-pvpc](https://github.com/Tarrerator/ha-pvpc): la integración obtiene los datos de e·sios y crea la entidad `sensor.pvpc_price`; esta tarjeta se limita a leer esa entidad y dibujar.
 
 ## Características
 
@@ -8,7 +10,6 @@ Tarjeta Lovelace para Home Assistant que muestra el precio horario de la electri
 - Dos modos: precio puro (€/kWh) o coste total (€/h) con consumo medio
 - Soporte para ver hoy, ayer y mañana
 - Indicador visual de la hora actual
-- Modelo de coste completo: peajes, impuestos e IVA configurables
 - Traducciones: español, inglés, catalán, gallego y euskara
 
 ## Requisitos
@@ -23,7 +24,7 @@ Tarjeta Lovelace para Home Assistant que muestra el precio horario de la electri
 
 1. Añade el repositorio como custom repository en HACS:
    - Repositorio: `Tarrerator/ha-pvpc-card`
-   - Categoría: Plugin
+   - Categoría: Plugin (Panel de control)
 
 2. Instala "PVPC Card" desde HACS
 
