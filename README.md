@@ -12,7 +12,7 @@ la electricidad regulada en España (PVPC 2.0TD)** y su coste total por hora.
 
 ![Tarjeta PVPC: gráfica del coste horario por periodo, media, hora más barata y hora más cara](images/pvpc-card.png)
 
-![Tarjeta PVPC con el rango 3-8 h: la franja más barata (verde) y la más cara (rojo) quedan marcadas en la gráfica](images/pvpc-card-range.png)
+![Tarjeta PVPC con las horas baratas (verde) y caras (rojo) a destacar](images/pvpc-card-range.png)
 
 Parte del proyecto **[ha-pvpc](https://github.com/Tarrerator/ha-pvpc)**:
 la integración se encarga de todos los datos (API de e·sios, modelo de
@@ -35,8 +35,9 @@ mismo formato que HACS.
 - **Hora actual destacada**: columna tenue, chip «Ahora» con el valor en
   curso y punto del periodo tarifario.
 - **Estadísticas del día**: media, hora más barata y hora más cara.
-- **Rangos máx/min** (`range_hours`): marca con fondo semitransparente
-  verde/rojo la franja más barata y más cara dentro de un rango de horas.
+- **Horas baratas y caras a destacar**: dos deslizadores (0-24 h,
+  defecto 3) marcan con fondo semitransparente verde/rojo las N horas
+  más baratas y las N más caras del día.
 - **Colores por periodo**: P1 punta, P2 llano y P3 valle, con leyenda.
 - **Leyenda con las 24 horas**: el eje inferior muestra todas las horas
   del día, no cada tres.
@@ -91,9 +92,10 @@ entity: sensor.pvpc_price
 | `consumption_kw` | number | — | Consumo medio para el modo `cost` |
 | `days` | lista | `[today, tomorrow]` | Días con chip: `yesterday`, `today`, `tomorrow` |
 | `show_stats` | boolean | `true` | Muestra media, más barata y más cara |
-| `range_hours` | string | — | Rango de horas para resaltar franjas, ej. `"3-8"` |
+| `highlight_cheap_hours` | number | `3` | Horas baratas a destacar (0-24) |
+| `highlight_expensive_hours` | number | `3` | Horas caras a destacar (0-24) |
 
-Ejemplo con coste horario, consumo medio y rango:
+Ejemplo con coste horario, consumo medio y destaque:
 
 ```yaml
 type: custom:pvpc-card
@@ -102,7 +104,8 @@ title: Coste de la Luz
 mode: cost
 consumption_kw: 0.9
 days: [today, tomorrow]
-range_hours: "3-8"
+highlight_cheap_hours: 3
+highlight_expensive_hours: 3
 ```
 
 El modelo de coste (peajes, impuestos, comercializadora) se configura en

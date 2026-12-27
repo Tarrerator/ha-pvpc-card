@@ -113,11 +113,13 @@ let html = card._main.innerHTML;
 
 assert.ok(html.includes("<svg"), "debe generar un SVG");
 // 24 horas x (base + copa + rallas de la copa) + 1 columna de la hora
-// actual + 2 rects de los patrones + 2 rects del swatch cebra = 77 rects.
+// actual + 2 rects de los patrones + 2 rects del swatch cebra = 77 rects,
+// más 3 rects de las bandas por defecto (3 baratas + 3 caras, con tramos
+// contiguos fusionados).
 assert.equal(
   (html.match(/<rect/g) || []).length,
-  77,
-  "debe dibujar 24 barras con base, copa y rallas, más la columna de ahora y los patrones"
+  80,
+  "debe dibujar 24 barras con base, copa y rallas, la columna de ahora, los patrones y las bandas de destaque"
 );
 assert.ok(
   html.includes('patternTransform="rotate(45)"'),
@@ -263,16 +265,24 @@ const form = PvpcCard.getConfigForm();
 assert.ok(form && Array.isArray(form.schema), "getConfigForm debe devolver un schema");
 assert.deepEqual(
   form.schema.map((entry) => entry.name),
-  ["entity", "title", "mode", "consumption_kw", "days", "show_stats", "range_hours"],
+  ["entity", "title", "mode", "consumption_kw", "days", "show_stats", "highlight_cheap_hours", "highlight_expensive_hours"],
   "el schema debe cubrir todas las opciones de la tarjeta"
 );
 assert.ok(
   form.schema.every((entry) => entry.selector && typeof entry.selector === "object"),
   "cada entrada del schema debe llevar su selector"
 );
-console.log("  ok  editor visual: getConfigForm() estático con 7 opciones");
+// v0.5.10: los contadores de destaque son deslizadores 0-24.
+for (const name of ["highlight_cheap_hours", "highlight_expensive_hours"]) {
+  const entry = form.schema.find((item) => item.name === name);
+  assert.ok(entry, `debe existir la opción ${name}`);
+  assert.equal(entry.selector.number.mode, "slider", `${name} debe ser deslizador`);
+  assert.equal(entry.selector.number.min, 0);
+  assert.equal(entry.selector.number.max, 24);
+}
+console.log("  ok  editor visual: getConfigForm() con deslizadores de destaque");
 
-// ---- v0.5.9: leyenda con todas las horas y rangos máx/min ----
+// ---- v0.5.9: leyenda con todas las horas ----
 card.setConfig({});
 card.hass = hass;
 card._selected = "today";
@@ -286,38 +296,54 @@ assert.ok(
 );
 console.log("  ok  v0.5.9: leyenda inferior dibuja las 24 horas");
 
-// Rangos máx/min: con range_hours la media y las estadísticas describen el
-// rango, y la gráfica lleva un rect de fondo por franja.
-card.setConfig({ range_hours: "3-8" });
+// ---- v0.5.10: horas baratas y caras a destacar ----
+// Por defecto (3 y 3) la gráfica lleva bandas verde y roja.
+card.setConfig({});
 card.hass = hass;
 card._render();
 html = card._main.innerHTML;
 assert.ok(
-  html.includes('opacity="0.18"'),
-  "el rango debe marcarse con fondo semitransparente"
+  html.includes('fill="var(--success-color, #43a047)" opacity="0.18"'),
+  "las horas baratas deben marcarse con fondo verde"
 );
 assert.ok(
-  html.includes("(3-8 h)"),
-  "la media debe indicar el rango configurado"
+  html.includes('fill="var(--error-color, #e53935)" opacity="0.18"'),
+  "las horas caras deben marcarse con fondo rojo"
 );
-card.setConfig({});
+console.log("  ok  v0.5.10: bandas verde/rojo por defecto (3 y 3)");
+
+// Contadores explícitos: 1 hora barata y 2 caras.
+card.setConfig({ highlight_cheap_hours: 1, highlight_expensive_hours: 2 });
 card.hass = hass;
 card._render();
-assert.ok(
-  !card._main.innerHTML.includes("(3-8 h)"),
-  "sin range_hours las estadísticas vuelven al día completo"
-);
-console.log("  ok  v0.5.9: rangos máx/min resaltan y acotan las estadísticas");
+html = card._main.innerHTML;
+const greenRects = (html.match(/fill="var\(--success-color[^"]*"\s+opacity="0.18"/g) || []).length;
+const redRects = (html.match(/fill="var\(--error-color[^"]*"\s+opacity="0.18"/g) || []).length;
+assert.ok(greenRects >= 1 && greenRects <= 1, "con 1 hora barata debe haber como máximo un tramo verde");
+assert.ok(redRects >= 1 && redRects <= 2, "con 2 horas caras debe haber como máximo dos tramos rojos");
+console.log("  ok  v0.5.10: 1 hora barata y 2 caras se destacan");
 
-// range_hours inválido se ignora sin romper el render.
-card.setConfig({ range_hours: "abc" });
+// Cero desactiva el destaque sin romper el render.
+card.setConfig({ highlight_cheap_hours: 0, highlight_expensive_hours: 0 });
+card.hass = hass;
+card._render();
+html = card._main.innerHTML;
+assert.ok(
+  !html.includes('opacity="0.18"'),
+  "con 0 y 0 no debe dibujarse ninguna banda"
+);
+assert.ok(html.includes("<svg"), "con destaque 0 la tarjeta sigue renderizando");
+console.log("  ok  v0.5.10: 0 horas desactiva el destaque");
+
+// Valores fuera de rango se acotan sin romper el render.
+card.setConfig({ highlight_cheap_hours: 99, highlight_expensive_hours: -5 });
 card.hass = hass;
 card._render();
 assert.ok(
   card._main.innerHTML.includes("<svg"),
-  "range_hours inválido no debe romper la tarjeta"
+  "valores fuera de rango no deben romper la tarjeta"
 );
-console.log("  ok  v0.5.9: range_hours inválido se ignora");
+console.log("  ok  v0.5.10: valores fuera de rango se acotan");
 
 // i18n: con otra lengua del perfil, los textos de la tarjeta cambian.
 card._selected = "today";
