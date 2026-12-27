@@ -708,41 +708,21 @@ class PvpcCard extends HTMLElement {
       avg,
       cheapest,
       priciest,
+      // Con rango configurado, la franja resaltada cubre todo el rango
+      // (verde = horas más baratas dentro, rojo = más caras).
       cheapestHours: range
-        ? this._cheapestConsecutive(pool, "min")
+        ? hours
+            .filter((row) => this._inRange(row.hour, range))
+            .filter((row) => this._barValue(row) <= avg)
+            .map((row) => row.hour)
         : [cheapest.hour],
       priciestHours: range
-        ? this._cheapestConsecutive(pool, "max")
+        ? hours
+            .filter((row) => this._inRange(row.hour, range))
+            .filter((row) => this._barValue(row) >= avg)
+            .map((row) => row.hour)
         : [priciest.hour],
     };
-  }
-
-  /**
-   * Horas consecutivas más baratas (o más caras) del rango configurado.
-   *
-   * Devuelve la lista de horas contiguas cuyo valor extremo se repite,
-   * empezando por la primera aparición. Sirve para marcar la franja
-   * completa en la gráfica, no una sola hora.
-   */
-  _cheapestConsecutive(pool, kind) {
-    if (!pool.length) return [];
-    const values = pool.map((row) => this._barValue(row));
-    const target =
-      kind === "min" ? Math.min(...values) : Math.max(...values);
-    const result = [];
-    let run = [];
-    pool.forEach((row, index) => {
-      if (Math.abs(values[index] - target) < 1e-9) {
-        run.push(row.hour);
-      } else if (run.length) {
-        if (!result.length || run.length > result.length) result.push(...run);
-        run = [];
-      }
-    });
-    if (run.length && (!result.length || run.length > result.length)) {
-      result.push(...run);
-    }
-    return result;
   }
 
   /** Rango "a-b" en horas, o null si no está configurado o es inválido. */
