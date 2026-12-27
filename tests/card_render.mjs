@@ -263,14 +263,61 @@ const form = PvpcCard.getConfigForm();
 assert.ok(form && Array.isArray(form.schema), "getConfigForm debe devolver un schema");
 assert.deepEqual(
   form.schema.map((entry) => entry.name),
-  ["entity", "title", "mode", "consumption_kw", "days", "show_stats"],
+  ["entity", "title", "mode", "consumption_kw", "days", "show_stats", "range_hours"],
   "el schema debe cubrir todas las opciones de la tarjeta"
 );
 assert.ok(
   form.schema.every((entry) => entry.selector && typeof entry.selector === "object"),
   "cada entrada del schema debe llevar su selector"
 );
-console.log("  ok  editor visual: getConfigForm() estático con 6 opciones");
+console.log("  ok  editor visual: getConfigForm() estático con 7 opciones");
+
+// ---- v0.5.9: leyenda con todas las horas y rangos máx/min ----
+card.setConfig({});
+card.hass = hass;
+card._selected = "today";
+card._render();
+html = card._main.innerHTML;
+const hourLabels = (html.match(/text-anchor="middle" font-size="9"/g) || []).length;
+assert.equal(hourLabels, 24, "la leyenda inferior debe dibujar las 24 horas");
+assert.ok(
+  html.includes('>00</text>') && html.includes('>23</text>'),
+  "la leyenda debe incluir la hora 00 y la 23"
+);
+console.log("  ok  v0.5.9: leyenda inferior dibuja las 24 horas");
+
+// Rangos máx/min: con range_hours la media y las estadísticas describen el
+// rango, y la gráfica lleva un rect de fondo por franja.
+card.setConfig({ range_hours: "3-8" });
+card.hass = hass;
+card._render();
+html = card._main.innerHTML;
+assert.ok(
+  html.includes('opacity="0.18"'),
+  "el rango debe marcarse con fondo semitransparente"
+);
+assert.ok(
+  html.includes("(3-8 h)"),
+  "la media debe indicar el rango configurado"
+);
+card.setConfig({});
+card.hass = hass;
+card._render();
+assert.ok(
+  !card._main.innerHTML.includes("(3-8 h)"),
+  "sin range_hours las estadísticas vuelven al día completo"
+);
+console.log("  ok  v0.5.9: rangos máx/min resaltan y acotan las estadísticas");
+
+// range_hours inválido se ignora sin romper el render.
+card.setConfig({ range_hours: "abc" });
+card.hass = hass;
+card._render();
+assert.ok(
+  card._main.innerHTML.includes("<svg"),
+  "range_hours inválido no debe romper la tarjeta"
+);
+console.log("  ok  v0.5.9: range_hours inválido se ignora");
 
 // i18n: con otra lengua del perfil, los textos de la tarjeta cambian.
 card._selected = "today";

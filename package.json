@@ -1,6 +1,6 @@
 {
   "name": "ha-pvpc-card",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "Tarjeta Lovelace para visualización del precio PVPC de la electricidad en Home Assistant",
   "main": "dist/pvpc-card.js",
   "scripts": {

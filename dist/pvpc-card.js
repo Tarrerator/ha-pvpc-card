@@ -52,9 +52,15 @@
  *     defecto. Corrige el error «expected float at
  *     'avance.consumption_kw'» al guardar con una comercializadora
  *     preseleccionada.
+ *
+ * v0.5.9:
+ *   - Rangos máx/min (`range_hours`, p. ej. "3-8"): la gráfica marca con
+ *     fondo semitransparente verde/rojo la franja más barata y más cara
+ *     dentro del rango, y las estadísticas describen el rango.
+ *   - La leyenda inferior dibuja las 24 horas del día, no cada tres.
  */
 
-const PVPC_CARD_VERSION = "0.5.7";
+const PVPC_CARD_VERSION = "0.5.9";
 const DEFAULT_ENTITY = "sensor.pvpc_price";
 // El mercado diario cierra a las 20:00 y e·sios publica la tarifa del
 // día siguiente sobre las 20:15; la integración consulta una sola vez
@@ -322,6 +328,10 @@ class PvpcCard extends HTMLElement {
           : null,
       days: days.length ? days : ["today", "tomorrow"],
       show_stats: config.show_stats !== false,
+      range_hours:
+        config.range_hours != null && config.range_hours !== ""
+          ? String(config.range_hours)
+          : null,
     };
     if (!this._config.days.includes(this._selected)) {
       this._selected = this._config.days[0];
@@ -437,6 +447,13 @@ class PvpcCard extends HTMLElement {
           name: "show_stats",
           label: "Mostrar estadísticas",
           selector: { boolean: {} },
+        },
+        {
+          name: "range_hours",
+          label: "Rangos máx/min (horas, ej. 3-8)",
+          selector: { text: {} },
+          description:
+            "Opcional. Marca con fondo verde/rojo la franja más barata y más cara dentro de ese rango. Vacío = día completo.",
         },
       ],
     };
@@ -580,6 +597,7 @@ class PvpcCard extends HTMLElement {
     const currentIdx = this._currentHourIndex(hours);
     const unit = this._unit();
     const locale = this._locale();
+    const highlight = this._rangeHighlight(hours);
 
     // Chip "ahora" con el valor de la hora en curso.
     let nowChip = "";
@@ -604,7 +622,7 @@ class PvpcCard extends HTMLElement {
       .join("");
 
     const chart = hours.length
-      ? this._chartSvg(hours, currentIdx)
+      ? this._chartSvg(hours, currentIdx, highlight)
       : `<div class="empty">
            <ha-icon icon="mdi:clock-outline"></ha-icon>
            <span>${
@@ -627,7 +645,7 @@ class PvpcCard extends HTMLElement {
 
     const stats =
       this._config.show_stats && hours.length
-        ? this._statsHtml(hours, unit)
+        ? this._statsHtml(hours, unit, highlight)
         : "";
 
     const consumptionNote =
@@ -661,7 +679,91 @@ class PvpcCard extends HTMLElement {
       </ha-card>`;
   }
 
-  _chartSvg(hours, currentIdx) {
+  /**
+   * Franjas horarias mín/máx a resaltar en la gráfica.
+   *
+   * Con `range_hours` (p. ej. "3-8") se calcula la media de las horas de
+   * ese rango y se marca la franja más barata (verde) y la más cara (rojo)
+   * dentro de él. Sin configuración, se devuelve el rango completo de un
+   * solo día y el comportamiento es el anterior: la hora más barata y la
+   * más cara del día.
+   */
+  _rangeHighlight(hours) {
+    const range = this._parseRangeHours();
+    const candidates = range
+      ? hours.filter((row) => this._inRange(row.hour, range))
+      : hours;
+    const pool = candidates.length ? candidates : hours;
+    if (!pool.length) return null;
+    const avg =
+      pool.reduce((sum, row) => sum + this._barValue(row), 0) / pool.length;
+    const cheapest = pool.reduce((min, row) =>
+      this._barValue(row) < this._barValue(min) ? row : min
+    );
+    const priciest = pool.reduce((max, row) =>
+      this._barValue(row) > this._barValue(max) ? row : max
+    );
+    return {
+      range,
+      avg,
+      cheapest,
+      priciest,
+      cheapestHours: range
+        ? this._cheapestConsecutive(pool, "min")
+        : [cheapest.hour],
+      priciestHours: range
+        ? this._cheapestConsecutive(pool, "max")
+        : [priciest.hour],
+    };
+  }
+
+  /**
+   * Horas consecutivas más baratas (o más caras) del rango configurado.
+   *
+   * Devuelve la lista de horas contiguas cuyo valor extremo se repite,
+   * empezando por la primera aparición. Sirve para marcar la franja
+   * completa en la gráfica, no una sola hora.
+   */
+  _cheapestConsecutive(pool, kind) {
+    if (!pool.length) return [];
+    const values = pool.map((row) => this._barValue(row));
+    const target =
+      kind === "min" ? Math.min(...values) : Math.max(...values);
+    const result = [];
+    let run = [];
+    pool.forEach((row, index) => {
+      if (Math.abs(values[index] - target) < 1e-9) {
+        run.push(row.hour);
+      } else if (run.length) {
+        if (!result.length || run.length > result.length) result.push(...run);
+        run = [];
+      }
+    });
+    if (run.length && (!result.length || run.length > result.length)) {
+      result.push(...run);
+    }
+    return result;
+  }
+
+  /** Rango "a-b" en horas, o null si no está configurado o es inválido. */
+  _parseRangeHours() {
+    const raw = this._config?.range_hours;
+    if (raw == null || raw === "") return null;
+    const match = String(raw).match(/^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$/);
+    if (!match) return null;
+    const start = parseInt(match[1], 10);
+    const end = parseInt(match[2], 10);
+    if (start > end || start < 0 || end > 23) return null;
+    return { start, end };
+  }
+
+  /** ¿La hora "HH:00" cae dentro del rango {start, end}? */
+  _inRange(hour, range) {
+    const h = parseInt(String(hour).slice(0, 2), 10);
+    return h >= range.start && h <= range.end;
+  }
+
+  _chartSvg(hours, currentIdx, highlight) {
     const locale = this._locale();
     const values = hours.map((row) => this._barValue(row));
     // El techo del eje queda apenas por encima del máximo real (+0,10 €).
@@ -697,6 +799,25 @@ class PvpcCard extends HTMLElement {
     let columns = "";
     let bars = "";
     let separators = "";
+    // Franjas mín/máx del rango configurado: fondo semitransparente en el
+    // color de la serie (verde = más barata, rojo = más cara).
+    let highlightRects = "";
+    if (highlight && highlight.range) {
+      const markRange = (hourList, color) => {
+        if (!hourList || !hourList.length) return;
+        const indices = hourList
+          .map((hour) => hours.findIndex((row) => row.hour === hour))
+          .filter((index) => index >= 0);
+        if (!indices.length) return;
+        const first = padLeft + Math.min(...indices) * slot;
+        const last = padLeft + (Math.max(...indices) + 1) * slot;
+        highlightRects += `<rect x="${first.toFixed(1)}" y="${padTop}" width="${(
+          last - first
+        ).toFixed(1)}" height="${innerH}" fill="${color}" opacity="0.18" pointer-events="none"/>`;
+      };
+      markRange(highlight.cheapestHours, "var(--success-color, #43a047)");
+      markRange(highlight.priciestHours, "var(--error-color, #e53935)");
+    }
     hours.forEach((row, index) => {
       const total = values[index];
       const energy = this._lineValue(row);
@@ -767,9 +888,10 @@ class PvpcCard extends HTMLElement {
     });
 
     let labels = "";
-    for (let index = 0; index < count; index += 3) {
+    // v0.5.9: se dibujan todas las horas del día, no solo cada tres.
+    for (let index = 0; index < count; index += 1) {
       const cx = padLeft + index * slot + slot / 2;
-      labels += `<text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" fill="var(--secondary-text-color, #777)">${hours[index].hour.slice(0, 2)}</text>`;
+      labels += `<text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="9" fill="var(--secondary-text-color, #777)">${hours[index].hour.slice(0, 2)}</text>`;
     }
 
     const average = values.reduce((sum, value) => sum + value, 0) / count;
@@ -780,33 +902,30 @@ class PvpcCard extends HTMLElement {
 
     return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(
       this._t("chart_aria")
-    )}" preserveAspectRatio="xMidYMid meet">${defs}${grid}${columns}${bars}${separators}${avgLine}${labels}</svg>`;
+    )}" preserveAspectRatio="xMidYMid meet">${defs}${grid}${highlightRects}${columns}${bars}${separators}${avgLine}${labels}</svg>`;
   }
 
-  _statsHtml(hours, unit) {
+  _statsHtml(hours, unit, highlight) {
     const locale = this._locale();
-    const rows = hours.map((row) => ({ row, value: this._barValue(row) }));
-    const average =
-      rows.reduce((sum, item) => sum + item.value, 0) / rows.length;
-    const cheapest = rows.reduce((min, item) =>
-      item.value < min.value ? item : min
-    );
-    const mostExpensive = rows.reduce((max, item) =>
-      item.value > max.value ? item : max
-    );
+    // Con rango configurado, las estadísticas describen el rango, no el día.
+    const info = highlight || this._rangeHighlight(hours);
+    const average = info ? info.avg : hours.reduce((sum, row) => sum + this._barValue(row), 0) / hours.length;
+    const cheapest = info ? info.cheapest : hours.reduce((min, row) => this._barValue(row) < this._barValue(min) ? row : min);
+    const mostExpensive = info ? info.priciest : hours.reduce((max, row) => this._barValue(row) > this._barValue(max) ? row : max);
+    const rangeSuffix = info && info.range ? `${info.range.start}-${info.range.end} h` : "";
     return `
       <div class="stats">
         <div class="stat">
-          <div class="stat-label">${this._t("avg")}</div>
+          <div class="stat-label">${this._t("avg")}${rangeSuffix ? ` <span class="stat-range">(${rangeSuffix})</span>` : ""}</div>
           <div class="stat-value">${fmtNum(average, 3, locale)} ${unit}</div>
         </div>
         <div class="stat">
-          <div class="stat-label">${this._t("cheapest")} <span class="stat-range">(${hourRange(cheapest.row.hour)})</span></div>
-          <div class="stat-value good">${fmtNum(cheapest.value, 3, locale)} ${unit}</div>
+          <div class="stat-label">${this._t("cheapest")} <span class="stat-range">(${hourRange(cheapest.hour)})</span></div>
+          <div class="stat-value good">${fmtNum(this._barValue(cheapest), 3, locale)} ${unit}</div>
         </div>
         <div class="stat">
-          <div class="stat-label">${this._t("priciest")} <span class="stat-range">(${hourRange(mostExpensive.row.hour)})</span></div>
-          <div class="stat-value bad">${fmtNum(mostExpensive.value, 3, locale)} ${unit}</div>
+          <div class="stat-label">${this._t("priciest")} <span class="stat-range">(${hourRange(mostExpensive.hour)})</span></div>
+          <div class="stat-value bad">${fmtNum(this._barValue(mostExpensive), 3, locale)} ${unit}</div>
         </div>
       </div>`;
   }
