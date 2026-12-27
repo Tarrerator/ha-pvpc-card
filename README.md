@@ -35,9 +35,9 @@ mismo formato que HACS.
 - **Hora actual destacada**: columna tenue, chip «Ahora» con el valor en
   curso y punto del periodo tarifario.
 - **Estadísticas del día**: media, hora más barata y hora más cara.
-- **Horas baratas y caras a destacar**: dos deslizadores (0-24 h,
-  defecto 3) marcan con fondo semitransparente verde/rojo las N horas
-  más baratas y las N más caras del día.
+- **Percentil del destaque**: un deslizador (0-50 %, defecto 10) marca
+  con fondo semitransparente verde/rojo las horas cuyo precio queda fuera
+  del margen central del día (verde ≤ P(P) %, rojo ≥ P(100-P) %).
 - **Colores por periodo**: P1 punta, P2 llano y P3 valle, con leyenda.
 - **Leyenda con las 24 horas**: el eje inferior muestra todas las horas
   del día, no cada tres.
@@ -92,10 +92,9 @@ entity: sensor.pvpc_price
 | `consumption_kw` | number | — | Consumo medio para el modo `cost` |
 | `days` | lista | `[today, tomorrow]` | Días con chip: `yesterday`, `today`, `tomorrow` |
 | `show_stats` | boolean | `true` | Muestra media, más barata y más cara |
-| `highlight_cheap_hours` | number | `3` | Horas baratas a destacar (0-24) |
-| `highlight_expensive_hours` | number | `3` | Horas caras a destacar (0-24) |
+| `highlight_percentile` | number | `10` | Percentil del destaque (0-50 %) |
 
-Ejemplo con coste horario, consumo medio y destaque:
+Ejemplo con coste horario, consumo medio y destaque por percentil:
 
 ```yaml
 type: custom:pvpc-card
@@ -104,8 +103,7 @@ title: Coste de la Luz
 mode: cost
 consumption_kw: 0.9
 days: [today, tomorrow]
-highlight_cheap_hours: 3
-highlight_expensive_hours: 3
+highlight_percentile: 10
 ```
 
 El modelo de coste (peajes, impuestos, comercializadora) se configura en

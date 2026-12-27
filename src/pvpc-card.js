@@ -67,9 +67,17 @@
  *     más caras (rojo) del día, con banda por horas contiguas.
  *   - `range_hours` deja de configurarse; si aparece en una tarjeta
  *     antigua se ignora.
+ *
+ * v0.5.11:
+ *   - El destaque pasa a ser por percentil: un único deslizador
+ *     «Percentil del destaque» (`highlight_percentile`, 0-50, defecto
+ *     10) marca las horas con precio ≥ P(100-P) en rojo y ≤ P(P) en
+ *     verde, con P(0) el mínimo y P(100) el máximo del día.
+ *   - 0 desactiva el destaque; con 50% no hay ninguna hora fuera de los
+ *     umbrales. Los deslizadores de horas v0.5.10 dejan de usarse.
  */
 
-const PVPC_CARD_VERSION = "0.5.10";
+const PVPC_CARD_VERSION = "0.5.11";
 const DEFAULT_ENTITY = "sensor.pvpc_price";
 // El mercado diario cierra a las 20:00 y e·sios publica la tarifa del
 // día siguiente sobre las 20:15; la integración consulta una sola vez
@@ -337,8 +345,7 @@ class PvpcCard extends HTMLElement {
           : null,
       days: days.length ? days : ["today", "tomorrow"],
       show_stats: config.show_stats !== false,
-      highlight_cheap_hours: this._parseHighlightCount(config.highlight_cheap_hours),
-      highlight_expensive_hours: this._parseHighlightCount(config.highlight_expensive_hours),
+      highlight_percentile: this._parseHighlightPercentile(config.highlight_percentile),
     };
     if (!this._config.days.includes(this._selected)) {
       this._selected = this._config.days[0];
@@ -456,34 +463,19 @@ class PvpcCard extends HTMLElement {
           selector: { boolean: {} },
         },
         {
-          name: "highlight_cheap_hours",
-          label: "Horas baratas a destacar",
+          name: "highlight_percentile",
+          label: "Percentil del destaque",
           selector: {
             number: {
               min: 0,
-              max: 24,
+              max: 50,
               step: 1,
               mode: "slider",
-              unit_of_measurement: "h",
+              unit_of_measurement: "%",
             },
           },
           description:
-            "Marca con fondo verde las N horas más baratas del día. 0 = sin destacar.",
-        },
-        {
-          name: "highlight_expensive_hours",
-          label: "Horas caras a destacar",
-          selector: {
-            number: {
-              min: 0,
-              max: 24,
-              step: 1,
-              mode: "slider",
-              unit_of_measurement: "h",
-            },
-          },
-          description:
-            "Marca con fondo rojo las N horas más caras del día. 0 = sin destacar.",
+            "Destaca en verde las horas con precio por debajo del P(P)% y en rojo las que superan el P(100-P)%, con P(0) el mínimo y P(100) el máximo del día. 0 = sin destacar.",
         },
       ],
     };
@@ -710,59 +702,66 @@ class PvpcCard extends HTMLElement {
   }
 
   /**
-   * Horas a destacar en la gráfica.
+   * Horas a destacar en la gráfica, por percentil.
    *
-   * Dos deslizadores (0-24, defecto 3) marcan cuántas horas destacar:
-   * las N más baratas del día (verde) y las N más caras (rojo). La banda
-   * se dibuja por tramos de horas contiguas. Sin configuración, las
-   * estadísticas describen el día completo, como siempre.
+   * Un único deslizador (0-50, defecto 10) marca las horas cuyo valor
+   * está fuera del margen central: con P%, en rojo las que son ≥ P(100-P)
+   * y en verde las que son ≤ P(P), con P(0) el mínimo y P(100) el máximo
+   * del día. Con P=0 no se destaca nada; con P=50 ningún valor puede
+   * quedar fuera de los umbrales.
    */
   _rangeHighlight(hours) {
-    const cheapN = this._config.highlight_cheap_hours;
-    const expensiveN = this._config.highlight_expensive_hours;
+    const percentile = this._config.highlight_percentile;
     if (!hours || !hours.length) return null;
-    const avg =
-      hours.reduce((sum, row) => sum + this._barValue(row), 0) / hours.length;
+    const values = hours.map((row) => this._barValue(row));
+    const avg = values.reduce((sum, value) => sum + value, 0) / values.length;
     const cheapest = hours.reduce((min, row) =>
       this._barValue(row) < this._barValue(min) ? row : min
     );
     const priciest = hours.reduce((max, row) =>
       this._barValue(row) > this._barValue(max) ? row : max
     );
+    const pLow = percentile > 0 ? this._percentile(values, percentile) : Infinity;
+    const pHigh = percentile > 0 ? this._percentile(values, 100 - percentile) : -Infinity;
+    const select = (kind) =>
+      hours
+        .map((row, index) => ({ row, index }))
+        .filter((entry) => {
+          const value = this._barValue(entry.row);
+          return kind === "min" ? value <= pLow : value >= pHigh;
+        })
+        .map((entry) => ({ hour: entry.row.hour, index: entry.index }));
     return {
+      percentile,
       avg,
       cheapest,
       priciest,
-      cheapHours: this._selectExtremes(hours, cheapN, "min"),
-      expensiveHours: this._selectExtremes(hours, expensiveN, "max"),
+      pLow,
+      pHigh,
+      cheapHours: percentile > 0 ? select("min") : [],
+      expensiveHours: percentile > 0 ? select("max") : [],
     };
   }
 
   /**
-   * N horas más baratas ("min") o más caras ("max"), ordenadas por valor.
+   * Percentil de una lista de valores (método «nearest rank»).
    *
-   * Devuelve las horas seleccionadas con la posición en el array de
-   * entrada, para que la gráfica pueda dibujar bandas contiguas.
+   * P(k) es el valor por debajo del cual queda k% de los datos; P(0) es
+   * el mínimo y P(100) el máximo.
    */
-  _selectExtremes(hours, count, kind) {
-    const n = Math.max(0, Math.min(24, Number(count) || 0));
-    if (!n) return [];
-    const sorted = hours
-      .map((row, index) => ({ row, index }))
-      .sort((a, b) => {
-        const delta = this._barValue(a.row) - this._barValue(b.row);
-        return kind === "min" ? delta : -delta;
-      })
-      .slice(0, n);
-    return sorted.map((entry) => ({ hour: entry.row.hour, index: entry.index }));
+  _percentile(values, k) {
+    if (!values.length) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const rank = Math.ceil((k / 100) * sorted.length);
+    return sorted[Math.max(0, Math.min(sorted.length - 1, rank - 1))];
   }
 
-  /** Entero 0-24 para los deslizadores; defecto 3 si falta o es inválido. */
-  _parseHighlightCount(raw) {
-    if (raw == null || raw === "") return 3;
+  /** Entero 0-50 para el deslizador de percentil; defecto 10. */
+  _parseHighlightPercentile(raw) {
+    if (raw == null || raw === "") return 10;
     const value = Number(raw);
-    if (!Number.isFinite(value)) return 3;
-    return Math.max(0, Math.min(24, Math.round(value)));
+    if (!Number.isFinite(value)) return 10;
+    return Math.max(0, Math.min(50, Math.round(value)));
   }
 
   _chartSvg(hours, currentIdx, highlight) {
