@@ -54,7 +54,7 @@
  *     preseleccionada.
  */
 
-const PVPC_CARD_VERSION = "0.5.7";
+const PVPC_CARD_VERSION = "0.5.8";
 const DEFAULT_ENTITY = "sensor.pvpc_price";
 // El mercado diario cierra a las 20:00 y e·sios publica la tarifa del
 // día siguiente sobre las 20:15; la integración consulta una sola vez

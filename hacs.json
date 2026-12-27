@@ -1,7 +1,9 @@
 {
   "name": "PVPC Card",
-  "render_readme": true,
+  "content_in_root": false,
   "filename": "pvpc-card.js",
   "country": "ES",
-  "category": "plugin"
+  "category": "plugin",
+  "homeassistant": "2024.1.0",
+  "render_readme": true
 }
