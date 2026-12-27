@@ -17,6 +17,10 @@ la integración se encarga de todos los datos (API de e·sios, modelo de
 coste, sensores) y esta tarjeta se limita a leer `sensor.pvpc_price` y
 dibujar.
 
+Publicación pensada para el [Marketplace de Home Assistant](https://contributors.home-assistant.io/marketplace/),
+el catálogo oficial integrado en HA 2026.11+ (Ajustes → Marketplace),
+mismo formato que HACS.
+
 ## Características
 
 - **Gráfica horaria del coste total**: energía + peajes + impuestos, con
