@@ -12,6 +12,8 @@ la electricidad regulada en España (PVPC 2.0TD)** y su coste total por hora.
 
 ![Tarjeta PVPC: gráfica del coste horario por periodo, media, hora más barata y hora más cara](images/pvpc-card.png)
 
+![Tarjeta PVPC con el rango 3-8 h: la franja más barata (verde) y la más cara (rojo) quedan marcadas en la gráfica](images/pvpc-card-range.png)
+
 Parte del proyecto **[ha-pvpc](https://github.com/Tarrerator/ha-pvpc)**:
 la integración se encarga de todos los datos (API de e·sios, modelo de
 coste, sensores) y esta tarjeta se limita a leer `sensor.pvpc_price` y
@@ -33,7 +35,11 @@ mismo formato que HACS.
 - **Hora actual destacada**: columna tenue, chip «Ahora» con el valor en
   curso y punto del periodo tarifario.
 - **Estadísticas del día**: media, hora más barata y hora más cara.
+- **Rangos máx/min** (`range_hours`): marca con fondo semitransparente
+  verde/rojo la franja más barata y más cara dentro de un rango de horas.
 - **Colores por periodo**: P1 punta, P2 llano y P3 valle, con leyenda.
+- **Leyenda con las 24 horas**: el eje inferior muestra todas las horas
+  del día, no cada tres.
 - **Multilingüe**: castellano, inglés, catalán, gallego y euskara según el
   idioma del perfil.
 - **Sin dependencias**: un solo módulo, HTML5 + SVG + variables de tema de
@@ -85,8 +91,9 @@ entity: sensor.pvpc_price
 | `consumption_kw` | number | — | Consumo medio para el modo `cost` |
 | `days` | lista | `[today, tomorrow]` | Días con chip: `yesterday`, `today`, `tomorrow` |
 | `show_stats` | boolean | `true` | Muestra media, más barata y más cara |
+| `range_hours` | string | — | Rango de horas para resaltar franjas, ej. `"3-8"` |
 
-Ejemplo con coste horario y consumo medio:
+Ejemplo con coste horario, consumo medio y rango:
 
 ```yaml
 type: custom:pvpc-card
@@ -95,6 +102,7 @@ title: Coste de la Luz
 mode: cost
 consumption_kw: 0.9
 days: [today, tomorrow]
+range_hours: "3-8"
 ```
 
 El modelo de coste (peajes, impuestos, comercializadora) se configura en
